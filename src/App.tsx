@@ -1,18 +1,17 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { motion, useScroll, useTransform, useInView, animate, useMotionValue, useMotionTemplate, useAnimationFrame } from 'motion/react';
+import { createPortal } from 'react-dom';
+import { motion, animate, useMotionValue, useMotionTemplate, useAnimationFrame } from 'motion/react';
 import { GridPattern } from './components/ui/the-infinite-grid';
-import { CircularTestimonials } from './components/ui/circular-testimonials';
-import { 
-  ArrowRight, 
-  CheckCircle2, 
-  Factory, 
-  ShieldCheck, 
-  Wrench, 
-  Menu, 
-  X, 
-  Phone, 
-  Mail, 
-  MapPin, 
+import {
+  ArrowRight,
+  Check,
+  Factory,
+  Loader2,
+  Menu,
+  X,
+  Phone,
+  Mail,
+  MapPin,
   Instagram,
   ChevronRight,
   ClipboardList,
@@ -20,6 +19,9 @@ import {
   Truck,
   FileBadge2
 } from 'lucide-react';
+
+const BRAND = 'ГЛАВНЫЙ ПО ПРИЦЕПАМ';
+const TAGLINE = 'Производство прицепов для хозяйства и бизнеса';
 
 const makePhotos = (folder: string, count: number, prefix = '', ext = 'jpeg') =>
   Array.from({ length: count }, (_, i) => `/photos/${folder}/${prefix}${i + 1}.${ext}`);
@@ -199,28 +201,6 @@ const customDirections = [
   'Индивидуальные проекты',
 ];
 
-function AnimatedCounter({ from = 0, to, duration = 2, suffix = "" }: { from?: number, to: number, duration?: number, suffix?: string }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const inView = useInView(ref, { once: true, margin: "-100px" });
-
-  useEffect(() => {
-    if (inView) {
-      const controls = animate(from, to, {
-        duration,
-        ease: "easeOut",
-        onUpdate: (value) => {
-          if (ref.current) {
-            ref.current.textContent = Math.round(value).toString() + suffix;
-          }
-        },
-      });
-      return () => controls.stop();
-    }
-  }, [inView, from, to, duration, suffix]);
-
-  return <span ref={ref}>{from}{suffix}</span>;
-}
-
 const processSteps = [
   { id: '01', icon: ClipboardList, title: 'Заявка', desc: 'Оставляете заявку на сайте или звоните нам' },
   { id: '02', icon: MessageSquare, title: 'Консультация', desc: 'Уточняем детали, подбираем оптимальное решение и создаем чертежи' },
@@ -228,6 +208,64 @@ const processSteps = [
   { id: '04', icon: Truck, title: 'Отправка', desc: 'Доставка готового транспортного средства в ваш регион' },
   { id: '05', icon: FileBadge2, title: 'Постановка на учет', desc: 'Выдаем полный пакет документов для ГИБДД' }
 ];
+
+/* Считаем по скроллу, а не через IntersectionObserver: при инерционном скролле на
+   мобильном IO может ни разу не отдать isIntersecting=true (элемент за один сэмпл
+   перепрыгивает из «ниже вьюпорта» в «выше»), и счётчик навсегда залипает на нуле.
+   Поэтому отдельно ловим случай «элемент уже проскочили» и сразу ставим итог. */
+function AnimatedCounter({ from = 0, to, duration = 2, suffix = "" }: { from?: number, to: number, duration?: number, suffix?: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [value, setValue] = useState(from);
+  const started = useRef(false);
+
+  useEffect(() => {
+    let controls: { stop: () => void } | undefined;
+
+    const maybeStart = () => {
+      if (started.current || !ref.current) return;
+      const r = ref.current.getBoundingClientRect();
+      const passed = r.bottom <= 0;
+      const visible = r.top < window.innerHeight - 80 && r.bottom > 0;
+      if (!passed && !visible) return;
+
+      started.current = true;
+      window.removeEventListener('scroll', maybeStart);
+      if (passed) {
+        setValue(to);
+        return;
+      }
+      controls = animate(from, to, {
+        duration,
+        ease: "easeOut",
+        onUpdate: (v) => setValue(Math.round(v)),
+      });
+    };
+
+    maybeStart();
+    window.addEventListener('scroll', maybeStart, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', maybeStart);
+      controls?.stop();
+    };
+  }, [from, to, duration]);
+
+  return <span ref={ref}>{value}{suffix}</span>;
+}
+
+/* Надзаголовок секции: узкая разрядка Oswald + хайрлайн. Цвет наследуется от родителя. */
+const Eyebrow: React.FC<{ children: React.ReactNode; center?: boolean; className?: string }> = ({ children, center = false, className = '' }) => (
+  <div className={`eyebrow inline-flex items-center text-xs ${className}`}>
+    <span className="w-8 h-px bg-current mr-3 opacity-50" />
+    {children}
+    {center && <span className="w-8 h-px bg-current ml-3 opacity-50" />}
+  </div>
+);
+
+const Star = ({ className = '' }: { className?: string }) => (
+  <svg className={className} fill="currentColor" viewBox="0 0 20 20">
+    <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+  </svg>
+);
 
 const Navbar = () => {
   const [scrolled, setScrolled] = useState(false);
@@ -239,42 +277,60 @@ const Navbar = () => {
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
+  const solid = scrolled || mobileMenu;
+
+  const links = [
+    { href: '#about', label: 'О компании' },
+    { href: '#products', label: 'Продукция' },
+    { href: '#process', label: 'Процесс' },
+    { href: '#contact', label: 'Контакты' },
+  ];
+
   return (
-    <nav className={`fixed w-full z-50 transition-all duration-300 ${scrolled ? 'bg-white/95 backdrop-blur-md py-4 shadow-sm border-b border-gray-200' : 'bg-transparent py-6'}`}>
+    <nav className={`fixed w-full z-50 transition-all duration-300 ${solid ? 'bg-white/95 backdrop-blur-md py-3 shadow-sm border-b border-line' : 'bg-transparent py-5'}`}>
       <div className="container mx-auto px-6 max-w-7xl flex items-center justify-between">
-        <a href="#" className={`text-2xl font-display font-bold tracking-tight ${scrolled ? 'text-gray-900' : 'text-white'}`}>
-          КОСМОС
+        <a href="#" className="flex-shrink-0" aria-label={BRAND}>
+          <img
+            src={solid ? '/logo/lockup-h-burgundy.png' : '/logo/lockup-h-white.png'}
+            alt={BRAND}
+            className="h-9 md:h-11 w-auto transition-all duration-300"
+          />
         </a>
-        
-        <div className={`hidden md:flex items-center space-x-8 text-sm font-medium tracking-wide uppercase ${scrolled ? 'text-gray-600' : 'text-gray-300'}`}>
-          <a href="#about" className={`transition-colors ${scrolled ? 'hover:text-black' : 'hover:text-white'}`}>О компании</a>
-          <a href="#products" className={`transition-colors ${scrolled ? 'hover:text-black' : 'hover:text-white'}`}>Продукция</a>
-          <a href="#process" className={`transition-colors ${scrolled ? 'hover:text-black' : 'hover:text-white'}`}>Процесс</a>
-          <a href="#contact" className={`transition-colors ${scrolled ? 'hover:text-black' : 'hover:text-white'}`}>Контакты</a>
+
+        <div className={`hidden md:flex items-center space-x-8 text-sm font-semibold tracking-wide ${solid ? 'text-ink/70' : 'text-white/80'}`}>
+          {links.map(l => (
+            <a key={l.href} href={l.href} className={`relative py-1 transition-colors ${solid ? 'hover:text-brand-600' : 'hover:text-white'} after:absolute after:left-0 after:-bottom-0.5 after:h-px after:w-0 after:bg-current hover:after:w-full after:transition-all after:duration-300`}>
+              {l.label}
+            </a>
+          ))}
         </div>
 
-        <div className="hidden md:flex items-center space-x-4">
-          <a href="tel:+79174770317" className={`font-medium ${scrolled ? 'text-gray-900' : 'text-white'}`}>8 (917) 477-03-17</a>
-          <button className={`${scrolled ? 'bg-gray-900 text-white hover:bg-gray-800' : 'bg-white text-black hover:bg-gray-100'} px-6 py-2 rounded-full font-medium text-sm transition-all hover:scale-105`}>
+        <div className="hidden md:flex items-center space-x-5">
+          <a href="tel:+79174770317" className={`font-display text-lg tracking-wide ${solid ? 'text-ink' : 'text-white'}`}>
+            8 (917) 477-03-17
+          </a>
+          <a href="#contact" className="bg-brand-600 text-white hover:bg-brand-700 px-6 py-2.5 rounded-full font-semibold text-sm transition-all hover:scale-105 shadow-lg shadow-brand-900/20">
             Оставить заявку
-          </button>
+          </a>
         </div>
 
-        <button className={`md:hidden ${scrolled ? 'text-gray-900' : 'text-white'}`} onClick={() => setMobileMenu(!mobileMenu)}>
+        <button className={solid ? 'md:hidden text-ink' : 'md:hidden text-white'} onClick={() => setMobileMenu(!mobileMenu)} aria-label="Меню">
           {mobileMenu ? <X size={28} /> : <Menu size={28} />}
         </button>
       </div>
 
-      {/* Mobile Menu */}
       {mobileMenu && (
-        <div className={`absolute top-full left-0 w-full ${scrolled ? 'bg-white border-b border-gray-200' : 'bg-[#0F172A] border-b border-white/10'} p-6 flex flex-col space-y-4 md:hidden shadow-xl`}>
-          <a href="#about" onClick={() => setMobileMenu(false)} className={`text-xl font-display ${scrolled ? 'text-gray-900' : 'text-white'}`}>О компании</a>
-          <a href="#products" onClick={() => setMobileMenu(false)} className={`text-xl font-display ${scrolled ? 'text-gray-900' : 'text-white'}`}>Продукция</a>
-          <a href="#process" onClick={() => setMobileMenu(false)} className={`text-xl font-display ${scrolled ? 'text-gray-900' : 'text-white'}`}>Процесс</a>
-          <a href="#contact" onClick={() => setMobileMenu(false)} className={`text-xl font-display ${scrolled ? 'text-gray-900' : 'text-white'}`}>Контакты</a>
-          <div className={`pt-4 mt-4 border-t ${scrolled ? 'border-gray-100' : 'border-white/10'}`}>
-            <a href="tel:+79174770317" className={`block text-xl font-medium mb-4 ${scrolled ? 'text-gray-900' : 'text-white'}`}>8 (917) 477-03-17</a>
-            <button className={`${scrolled ? 'bg-gray-900 text-white' : 'bg-white text-black'} w-full py-3 rounded-md font-medium`}>Оставить заявку</button>
+        <div className="absolute top-full left-0 w-full bg-white border-b border-line p-6 flex flex-col space-y-4 md:hidden shadow-xl">
+          {links.map(l => (
+            <a key={l.href} href={l.href} onClick={() => setMobileMenu(false)} className="text-xl font-display text-ink hover:text-brand-600 transition-colors">
+              {l.label}
+            </a>
+          ))}
+          <div className="pt-4 mt-4 border-t border-line">
+            <a href="tel:+79174770317" className="block text-xl font-display text-ink mb-4">8 (917) 477-03-17</a>
+            <a href="#contact" onClick={() => setMobileMenu(false)} className="block text-center bg-brand-600 text-white w-full py-3 rounded-full font-semibold">
+              Оставить заявку
+            </a>
           </div>
         </div>
       )}
@@ -284,12 +340,9 @@ const Navbar = () => {
 
 const Hero = () => {
   return (
-    <section className="relative min-h-screen flex items-center pt-32 pb-32 overflow-hidden">
-      {/* Background Image / Fake Video */}
+    <section className="relative min-h-screen flex items-center pt-32 pb-32 overflow-hidden bg-brand-950">
       <div className="absolute inset-0 z-0">
-        <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-black/50 to-transparent z-10" />
-        <div className="absolute inset-0 bg-[#0F172A]/30 z-10 mix-blend-multiply" />
-        <motion.video 
+        <motion.video
           initial={{ scale: 1.1 }}
           animate={{ scale: 1 }}
           transition={{ duration: 10, ease: "easeOut" }}
@@ -301,7 +354,19 @@ const Hero = () => {
         >
           <source src="/IMG_3044.mp4" type="video/mp4" />
         </motion.video>
+        {/* Бордовая вуаль вместо чёрно-синей: видео уходит в фирменный цвет */}
+        <div className="absolute inset-0 bg-brand-950/70 mix-blend-multiply" />
+        <div className="absolute inset-0 bg-gradient-to-r from-brand-950 via-brand-950/80 to-brand-950/30" />
+        <div className="absolute inset-0 bg-gradient-to-t from-brand-950 via-transparent to-brand-950/40" />
       </div>
+
+      {/* Эмблема-печать как водяной знак */}
+      <img
+        src="/logo/emblem-white.png"
+        alt=""
+        aria-hidden="true"
+        className="hidden lg:block absolute right-[8%] top-1/2 -translate-y-1/2 w-[320px] opacity-[0.04] z-10 pointer-events-none select-none"
+      />
 
       <div className="container mx-auto px-6 max-w-7xl relative z-20">
         <div className="max-w-3xl">
@@ -309,42 +374,45 @@ const Hero = () => {
             initial={{ opacity: 0, y: 30 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.8, delay: 0.2 }}
-            className="inline-flex items-center border border-white/20 bg-white/5 backdrop-blur-sm px-4 py-1.5 rounded-full text-xs font-semibold tracking-widest uppercase mb-6"
+            className="eyebrow inline-flex items-center border border-white/25 bg-white/10 backdrop-blur-sm px-4 py-1.5 rounded-full text-xs text-white mb-8"
           >
-            <span className="w-2 h-2 rounded-full bg-blue-500 mr-2 animate-pulse" />
-            Инженерное качество
+            <span className="w-2 h-2 rounded-full bg-brand-400 mr-2.5 animate-pulse" />
+            Своё производство
           </motion.div>
-          
-          <motion.h1 
+
+          <motion.h1
             initial={{ opacity: 0, y: 30 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.8, delay: 0.4 }}
-            className="text-4xl sm:text-5xl md:text-7xl lg:text-8xl font-display font-bold leading-[1.05] tracking-tighter mb-6"
+            className="text-5xl sm:text-6xl md:text-7xl lg:text-8xl font-display font-bold leading-[1.02] uppercase text-white mb-6"
           >
-            Производство транспортных модулей под ваши задачи
+            Прицепы, <br />
+            <span className="text-brand-300">которые тянут</span> <br />
+            ваше дело
           </motion.h1>
-          
-          <motion.p 
+
+          <motion.p
             initial={{ opacity: 0, y: 30 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.8, delay: 0.6 }}
-            className="text-lg md:text-xl text-gray-300 mb-10 max-w-2xl font-light"
+            className="text-lg md:text-xl text-white/70 mb-10 max-w-2xl font-light leading-relaxed"
           >
-            Прицепы • Эвакуаторы • Подкаты • Дома на колесах. Создаем надежное транспортное средство премиум-класса с полным циклом 
-            сопровождения от инжиниринга до постановки на учет.
+            {TAGLINE}. Платформы, фургоны, коневозы, эвакуаторы и спецтехника —
+            от чертежа до полного пакета документов для ГИБДД.
           </motion.p>
-          
-          <motion.div 
+
+          <motion.div
             initial={{ opacity: 0, y: 30 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.8, delay: 0.8 }}
             className="flex flex-col sm:flex-row items-center gap-4"
           >
-            <a href="#contact" className="w-full sm:w-auto bg-white text-black px-8 py-4 rounded-full font-medium text-center transition-transform hover:scale-105 flex justify-center items-center">
+            <a href="#contact" className="w-full sm:w-auto bg-brand-600 hover:bg-brand-500 text-white px-8 py-4 rounded-full font-semibold text-center transition-all hover:scale-105 shadow-xl shadow-brand-950/40 flex justify-center items-center">
               Получить консультацию
             </a>
-            <a href="#products" className="w-full sm:w-auto px-8 py-4 rounded-full font-medium text-center border border-white/30 hover:bg-white/10 transition-colors flex justify-center items-center">
-              Смотреть продукцию <ArrowRight size={18} className="ml-2" />
+            <a href="#products" className="group w-full sm:w-auto px-8 py-4 rounded-full font-semibold text-center text-white border border-white/30 hover:bg-white hover:text-brand-600 transition-colors flex justify-center items-center">
+              Смотреть продукцию
+              <ArrowRight size={18} className="ml-2 group-hover:translate-x-1 transition-transform" />
             </a>
           </motion.div>
         </div>
@@ -354,8 +422,6 @@ const Hero = () => {
 };
 
 const About = () => {
-  const containerRef = useRef<HTMLDivElement>(null);
-
   const mouseX = useMotionValue(0);
   const mouseY = useMotionValue(0);
 
@@ -368,109 +434,99 @@ const About = () => {
   const gridOffsetX = useMotionValue(0);
   const gridOffsetY = useMotionValue(0);
 
-  const speedX = 0.5; 
-  const speedY = 0.5;
-
   useAnimationFrame(() => {
-    const currentX = gridOffsetX.get();
-    const currentY = gridOffsetY.get();
-    gridOffsetX.set((currentX + speedX) % 40);
-    gridOffsetY.set((currentY + speedY) % 40);
+    gridOffsetX.set((gridOffsetX.get() + 0.5) % 40);
+    gridOffsetY.set((gridOffsetY.get() + 0.5) % 40);
   });
 
   const maskImage = useMotionTemplate`radial-gradient(300px circle at ${mouseX}px ${mouseY}px, black, transparent)`;
 
+  const stats = [
+    { value: <AnimatedCounter to={3} suffix="+" />, label: <>Лет на<br />рынке</> },
+    { value: <AnimatedCounter to={500} suffix="+" />, label: <>Выполненных<br />проектов</> },
+    { value: 'Россия', label: <>География<br />поставок</> },
+    { value: <AnimatedCounter to={100} suffix="%" />, label: <>Своё<br />производство</> },
+  ];
+
   return (
-    <section 
-      id="about" 
-      ref={containerRef}
+    <section
+      id="about"
       onMouseMove={handleMouseMove}
-      className="pt-24 lg:pt-32 pb-8 lg:pb-12 bg-gray-50 relative z-20 overflow-hidden"
+      className="pt-24 lg:pt-32 pb-8 lg:pb-12 bg-ivory relative z-20 overflow-hidden"
     >
-      <div className="absolute inset-0 pointer-events-none z-0 text-slate-800">
-        <div className="absolute inset-0 z-0 opacity-[0.03]">
+      <div className="absolute inset-0 pointer-events-none z-0 text-brand-600">
+        <div className="absolute inset-0 z-0 opacity-[0.05]">
           <GridPattern offsetX={gridOffsetX} offsetY={gridOffsetY} />
         </div>
-        <motion.div 
-          className="absolute inset-0 z-0 opacity-20"
+        <motion.div
+          className="absolute inset-0 z-0 opacity-25"
           style={{ maskImage, WebkitMaskImage: maskImage }}
         >
           <GridPattern offsetX={gridOffsetX} offsetY={gridOffsetY} />
         </motion.div>
 
-        <div className="absolute right-[10%] top-[10%] w-[40%] h-[40%] rounded-full bg-blue-500/10 blur-[120px]" />
-        <div className="absolute left-[-10%] bottom-[-20%] w-[30%] h-[30%] rounded-full bg-blue-400/10 blur-[120px]" />
+        <div className="absolute right-[10%] top-[10%] w-[40%] h-[40%] rounded-full bg-brand-600/10 blur-[120px]" />
+        <div className="absolute left-[-10%] bottom-[-20%] w-[30%] h-[30%] rounded-full bg-brand-400/10 blur-[120px]" />
       </div>
 
       <div className="container mx-auto px-6 max-w-7xl relative z-10">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 lg:gap-20 items-center">
-          
-          {/* Image Section - Left */}
+
           <div className="relative w-full flex justify-center lg:justify-start order-2 lg:order-1 pt-8 lg:pt-0">
-             <div className="relative z-20 w-full max-w-[450px] lg:max-w-[550px] xl:max-w-[650px]">
-               <motion.img 
-                 initial={{ opacity: 0, scale: 0.95, filter: "blur(4px)" }}
-                 whileInView={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
-                 viewport={{ once: true, margin: "-100px" }}
-                 transition={{ duration: 1, ease: "easeOut" }}
-                 src="/aitugan2.png" 
-                 alt="Руководитель компании" 
-                 className="w-full h-auto object-contain drop-shadow-[0_20px_40px_rgba(0,0,0,0.15)]"
-               />
-             </div>
+            {/* Эмблема-печать за портретом */}
+            <img
+              src="/logo/emblem-burgundy.png"
+              alt=""
+              aria-hidden="true"
+              className="absolute left-1/2 lg:left-[42%] top-1/2 -translate-x-1/2 -translate-y-1/2 w-[75%] max-w-[520px] opacity-[0.06] z-10 pointer-events-none select-none"
+            />
+            <div className="relative z-20 w-full max-w-[450px] lg:max-w-[550px] xl:max-w-[650px]">
+              <motion.img
+                initial={{ opacity: 0, scale: 0.95, filter: "blur(4px)" }}
+                whileInView={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
+                viewport={{ once: true, margin: "-100px" }}
+                transition={{ duration: 1, ease: "easeOut" }}
+                src="/aitugan2.png"
+                alt="Руководитель компании"
+                className="w-full h-auto object-contain drop-shadow-[0_20px_40px_rgba(69,20,29,0.18)]"
+              />
+            </div>
           </div>
 
-          {/* Content Section - Right */}
           <div className="relative z-10 order-1 lg:order-2 py-8 lg:py-0">
-            <motion.div 
+            <motion.div
               initial="hidden"
               whileInView="visible"
               viewport={{ once: true, margin: "-100px" }}
-              variants={{
-                visible: { transition: { staggerChildren: 0.15 } }
-              }}
+              variants={{ visible: { transition: { staggerChildren: 0.15 } } }}
             >
-              <motion.div variants={{ hidden: { opacity: 0, y: 20 }, visible: { opacity: 1, y: 0, transition: { duration: 0.8, ease: "easeOut" } } }} className="inline-flex items-center text-xs font-bold tracking-widest uppercase mb-8 text-blue-600">
-                <span className="w-8 h-[2px] bg-blue-600 mr-3 rounded-full"></span>
-                О компании
+              <motion.div variants={{ hidden: { opacity: 0, y: 20 }, visible: { opacity: 1, y: 0, transition: { duration: 0.8, ease: "easeOut" } } }} className="mb-8 text-brand-600">
+                <Eyebrow>О компании</Eyebrow>
               </motion.div>
-              
-              <motion.h2 variants={{ hidden: { opacity: 0, y: 20 }, visible: { opacity: 1, y: 0, transition: { duration: 0.8, ease: "easeOut" } } }} className="text-4xl md:text-5xl lg:text-5xl font-display font-bold tracking-tight mb-8 text-[#0F172A] leading-[1.1]">
-                Инженерные решения <br className="hidden sm:block"/>премиум-класса
+
+              <motion.h2 variants={{ hidden: { opacity: 0, y: 20 }, visible: { opacity: 1, y: 0, transition: { duration: 0.8, ease: "easeOut" } } }} className="text-4xl md:text-5xl lg:text-[3.5rem] font-display font-bold uppercase mb-8 text-ink leading-[1.05]">
+                Делаем прицепы <br className="hidden sm:block" />
+                <span className="text-brand-600">как для себя</span>
               </motion.h2>
-              
-              <motion.p variants={{ hidden: { opacity: 0, y: 20 }, visible: { opacity: 1, y: 0, transition: { duration: 0.8, ease: "easeOut" } } }} className="text-gray-600 text-lg lg:text-xl mb-14 font-light leading-relaxed">
-                Мы создаем надежное транспортное средство под индивидуальные задачи бизнеса. 
-                Полный производственный цикл: от 3D-моделирования до постановки на учет.
+
+              <motion.p variants={{ hidden: { opacity: 0, y: 20 }, visible: { opacity: 1, y: 0, transition: { duration: 0.8, ease: "easeOut" } } }} className="text-muted text-lg lg:text-xl mb-14 font-light leading-relaxed">
+                Небольшое производство в Башкортостане с полным циклом: чертёж, сварка, окраска,
+                электрика и документы. Каждый прицеп собираем под конкретную задачу хозяйства или бизнеса.
               </motion.p>
-              
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-6 gap-y-10 pt-10 border-t border-gray-200">
-                <motion.div variants={{ hidden: { opacity: 0, y: 20 }, visible: { opacity: 1, y: 0, transition: { duration: 0.6, ease: "easeOut" } } }}>
-                  <div className="text-3xl lg:text-4xl font-display font-bold text-[#0F172A] mb-3">
-                    <AnimatedCounter to={5} suffix="+" />
-                  </div>
-                  <div className="text-xs text-gray-500 uppercase tracking-widest font-semibold leading-tight">Лет на<br/>рынке</div>
-                </motion.div>
-                <motion.div variants={{ hidden: { opacity: 0, y: 20 }, visible: { opacity: 1, y: 0, transition: { duration: 0.6, ease: "easeOut" } } }}>
-                  <div className="text-3xl lg:text-4xl font-display font-bold text-[#0F172A] mb-3">
-                    <AnimatedCounter to={500} suffix="+" />
-                  </div>
-                  <div className="text-xs text-gray-500 uppercase tracking-widest font-semibold leading-tight">Выполненных<br/>проектов</div>
-                </motion.div>
-                <motion.div variants={{ hidden: { opacity: 0, y: 20 }, visible: { opacity: 1, y: 0, transition: { duration: 0.6, ease: "easeOut" } } }}>
-                  <div className="text-3xl lg:text-4xl font-display font-bold text-[#0F172A] mb-3">Россия</div>
-                  <div className="text-xs text-gray-500 uppercase tracking-widest font-semibold leading-tight">География<br/>поставок</div>
-                </motion.div>
-                <motion.div variants={{ hidden: { opacity: 0, y: 20 }, visible: { opacity: 1, y: 0, transition: { duration: 0.6, ease: "easeOut" } } }}>
-                  <div className="text-3xl lg:text-4xl font-display font-bold text-[#0F172A] mb-3">
-                    <AnimatedCounter to={100} suffix="%" />
-                  </div>
-                  <div className="text-xs text-gray-500 uppercase tracking-widest font-semibold leading-tight">Свое<br/>производство</div>
-                </motion.div>
+
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-6 gap-y-10 pt-10 border-t border-line">
+                {stats.map((s, i) => (
+                  <motion.div key={i} variants={{ hidden: { opacity: 0, y: 20 }, visible: { opacity: 1, y: 0, transition: { duration: 0.6, ease: "easeOut" } } }}>
+                    <div className="text-3xl lg:text-4xl font-display font-bold text-brand-600 mb-3">
+                      {s.value}
+                    </div>
+                    <div className="text-xs text-muted uppercase tracking-widest font-semibold leading-tight">{s.label}</div>
+                  </motion.div>
+                ))}
               </div>
             </motion.div>
           </div>
-          
+
         </div>
       </div>
     </section>
@@ -514,38 +570,36 @@ const PhotoSliderModal: React.FC<{ product: any, onClose: () => void }> = ({ pro
     touchStartX.current = null;
   };
 
-  /* ── Info panel (shared between mobile bottom and desktop right) ── */
+  /* Светлая инфо-панель: снизу на мобильном, справа на десктопе */
   const InfoPanel = () => (
-    <div className="flex flex-col h-full">
-      {/* Header inside panel (desktop only) */}
-      <div className="hidden md:flex items-start justify-between px-6 pt-5 pb-4 border-b border-white/10 flex-shrink-0 gap-3">
+    <div className="flex flex-col h-full bg-ivory">
+      <div className="hidden md:flex items-start justify-between px-6 pt-5 pb-4 border-b border-line flex-shrink-0 gap-3">
         <div>
-          <h3 className="text-white font-bold text-xl leading-tight">{product.title}</h3>
-          {product.price && <span className="text-blue-400 text-sm font-semibold">{product.price}</span>}
+          <h3 className="text-ink font-display font-bold text-2xl leading-tight uppercase">{product.title}</h3>
+          {product.price && <span className="text-brand-600 text-sm font-bold">{product.price}</span>}
         </div>
-        <button onClick={onClose} className="flex-shrink-0 w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors border border-white/20" aria-label="Закрыть">
+        <button onClick={onClose} className="flex-shrink-0 w-9 h-9 rounded-full bg-brand-50 hover:bg-brand-600 hover:text-white flex items-center justify-center text-brand-600 transition-colors border border-brand-100" aria-label="Закрыть">
           <X size={18} />
         </button>
       </div>
 
-      {/* Scrollable content */}
       <div className="flex-1 overflow-y-auto px-4 md:px-6 py-4 space-y-5">
-        <p className="text-gray-400 text-sm leading-relaxed">{product.desc}</p>
+        <p className="text-muted text-sm leading-relaxed">{product.desc}</p>
 
         {product.note && (
-          <p className="text-yellow-400/80 text-xs leading-relaxed">{product.note}</p>
+          <p className="text-brand-700 text-xs leading-relaxed bg-brand-50 border-l-2 border-brand-600 px-3 py-2 rounded-r">{product.note}</p>
         )}
 
         {product.sizes && (
           <div>
-            <div className="text-gray-500 text-xs font-semibold uppercase tracking-wider mb-2">Размеры и цены</div>
+            <div className="eyebrow text-muted text-[0.65rem] mb-2">Размеры и цены</div>
             <div className="grid grid-cols-2 gap-x-4">
-              <div className="text-gray-600 text-xs pb-1 border-b border-white/5">Размер (м)</div>
-              <div className="text-gray-600 text-xs pb-1 border-b border-white/5">Цена</div>
+              <div className="text-muted text-xs pb-1 border-b border-line">Размер (м)</div>
+              <div className="text-muted text-xs pb-1 border-b border-line">Цена</div>
               {product.sizes.map((row: { size: string; price: string }, i: number) => (
                 <React.Fragment key={i}>
-                  <div className="text-white text-sm font-mono py-1.5 border-b border-white/5">{row.size}</div>
-                  <div className="text-blue-400 text-sm font-semibold py-1.5 border-b border-white/5">{row.price}</div>
+                  <div className="text-ink text-sm font-medium py-1.5 border-b border-line">{row.size}</div>
+                  <div className="text-brand-600 text-sm font-bold py-1.5 border-b border-line">{row.price}</div>
                 </React.Fragment>
               ))}
             </div>
@@ -554,11 +608,11 @@ const PhotoSliderModal: React.FC<{ product: any, onClose: () => void }> = ({ pro
 
         {product.included && (
           <div>
-            <div className="text-gray-500 text-xs font-semibold uppercase tracking-wider mb-2">Комплектация</div>
-            <div className="grid grid-cols-2 gap-x-3 gap-y-1">
+            <div className="eyebrow text-muted text-[0.65rem] mb-2">Комплектация</div>
+            <div className="grid grid-cols-2 gap-x-3 gap-y-1.5">
               {product.included.map((item: string, i: number) => (
-                <div key={i} className="flex items-center gap-1.5 text-gray-300 text-xs">
-                  <div className="w-1 h-1 rounded-full bg-blue-500 flex-shrink-0" />
+                <div key={i} className="flex items-center gap-1.5 text-ink/80 text-xs">
+                  <div className="w-1.5 h-1.5 rounded-full bg-brand-600 flex-shrink-0" />
                   {item}
                 </div>
               ))}
@@ -567,9 +621,8 @@ const PhotoSliderModal: React.FC<{ product: any, onClose: () => void }> = ({ pro
         )}
       </div>
 
-      {/* CTA */}
-      <div className="flex-shrink-0 px-4 md:px-6 py-4 border-t border-white/10">
-        <a href="#contact" onClick={onClose} className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold rounded-xl transition-colors">
+      <div className="flex-shrink-0 px-4 md:px-6 py-4 border-t border-line">
+        <a href="#contact" onClick={onClose} className="w-full inline-flex items-center justify-center gap-2 px-5 py-3.5 bg-brand-600 hover:bg-brand-700 text-white text-sm font-bold rounded-full transition-colors">
           Оставить заявку <ArrowRight size={15} />
         </a>
       </div>
@@ -577,22 +630,20 @@ const PhotoSliderModal: React.FC<{ product: any, onClose: () => void }> = ({ pro
   );
 
   return (
-    <div className="fixed inset-0 z-[100] bg-black flex flex-col md:flex-row" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
+    <div className="fixed inset-0 z-[100] bg-brand-950 flex flex-col md:flex-row" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
 
-      {/* ── LEFT / TOP: photo area ── */}
-      <div className="flex flex-col flex-1 min-h-0 min-w-0">
-        {/* Mobile header */}
-        <div className="md:hidden flex-shrink-0 flex items-center justify-between px-4 py-3 bg-black border-b border-white/10">
+      {/* Фото на глубоком бордово-чёрном */}
+      <div className="flex flex-col flex-1 min-h-0 min-w-0 bg-[#1A0E11]">
+        <div className="md:hidden flex-shrink-0 flex items-center justify-between px-4 py-3 border-b border-white/10">
           <div className="flex-1 min-w-0 mr-3">
-            <h3 className="text-white font-bold text-base leading-tight truncate">{product.title}</h3>
-            {product.price && <span className="text-blue-400 text-sm font-semibold">{product.price}</span>}
+            <h3 className="text-white font-display font-bold text-lg leading-tight truncate uppercase">{product.title}</h3>
+            {product.price && <span className="text-brand-300 text-sm font-bold">{product.price}</span>}
           </div>
-          <span className="text-gray-400 text-sm flex-shrink-0">{current + 1} / {total}</span>
+          <span className="text-white/50 text-sm flex-shrink-0">{current + 1} / {total}</span>
         </div>
 
-        {/* Main image */}
         <div
-          className="relative flex-1 min-h-0 bg-black select-none"
+          className="relative flex-1 min-h-0 select-none"
           onTouchStart={handleTouchStart}
           onTouchEnd={handleTouchEnd}
         >
@@ -602,49 +653,44 @@ const PhotoSliderModal: React.FC<{ product: any, onClose: () => void }> = ({ pro
             className="w-full h-full object-contain md:object-cover"
             draggable={false}
           />
-          {/* Close button — mobile only (desktop has it in the right panel) */}
           <button
             onClick={onClose}
-            className="md:hidden absolute top-3 right-3 w-11 h-11 rounded-full bg-black/60 hover:bg-black/90 flex items-center justify-center text-white transition-colors border border-white/20 z-10"
+            className="md:hidden absolute top-3 right-3 w-11 h-11 rounded-full bg-brand-950/70 hover:bg-brand-600 flex items-center justify-center text-white transition-colors border border-white/20 z-10"
             aria-label="Закрыть"
           >
             <X size={22} />
           </button>
-          {/* Counter */}
-          <div className="absolute top-3 left-3 bg-black/60 text-white text-xs px-3 py-1 rounded-full">
+          <div className="absolute top-3 left-3 bg-brand-950/70 text-white text-xs px-3 py-1 rounded-full border border-white/10">
             {current + 1} / {total}
           </div>
           {total > 1 && (
             <>
-              <button onClick={() => setCurrent(c => (c - 1 + total) % total)} className="absolute left-3 top-1/2 -translate-y-1/2 w-12 h-12 rounded-full bg-black/60 hover:bg-black/90 flex items-center justify-center text-white transition-colors">
+              <button onClick={() => setCurrent(c => (c - 1 + total) % total)} className="absolute left-3 top-1/2 -translate-y-1/2 w-12 h-12 rounded-full bg-brand-950/70 hover:bg-brand-600 flex items-center justify-center text-white transition-colors" aria-label="Предыдущее фото">
                 <ChevronRight size={24} className="rotate-180" />
               </button>
-              <button onClick={() => setCurrent(c => (c + 1) % total)} className="absolute right-3 top-1/2 -translate-y-1/2 w-12 h-12 rounded-full bg-black/60 hover:bg-black/90 flex items-center justify-center text-white transition-colors">
+              <button onClick={() => setCurrent(c => (c + 1) % total)} className="absolute right-3 top-1/2 -translate-y-1/2 w-12 h-12 rounded-full bg-brand-950/70 hover:bg-brand-600 flex items-center justify-center text-white transition-colors" aria-label="Следующее фото">
                 <ChevronRight size={24} />
               </button>
             </>
           )}
         </div>
 
-        {/* Thumbnails */}
         {total > 1 && (
-          <div className="flex-shrink-0 flex gap-2 px-4 py-3 overflow-x-auto bg-black border-t border-white/10">
+          <div className="flex-shrink-0 flex gap-2 px-4 py-3 overflow-x-auto border-t border-white/10">
             {photos.map((src, i) => (
-              <button key={i} onClick={() => setCurrent(i)} className={`flex-shrink-0 w-14 h-10 rounded-lg overflow-hidden border-2 transition-all ${i === current ? 'border-blue-500 opacity-100' : 'border-transparent opacity-40 hover:opacity-70'}`}>
+              <button key={i} onClick={() => setCurrent(i)} className={`flex-shrink-0 w-14 h-10 rounded-lg overflow-hidden border-2 transition-all ${i === current ? 'border-brand-400 opacity-100' : 'border-transparent opacity-40 hover:opacity-70'}`}>
                 <img src={src} alt="" className="w-full h-full object-cover" />
               </button>
             ))}
           </div>
         )}
 
-        {/* Mobile info panel */}
-        <div className="md:hidden flex-shrink-0 max-h-[40vh] bg-black border-t border-white/10 overflow-hidden flex flex-col">
+        <div className="md:hidden flex-shrink-0 max-h-[40vh] overflow-hidden flex flex-col">
           <InfoPanel />
         </div>
       </div>
 
-      {/* ── RIGHT: info panel (desktop only) ── */}
-      <div className="hidden md:flex flex-col w-[360px] flex-shrink-0 bg-[#0a0f1c] border-l border-white/10">
+      <div className="hidden md:flex flex-col w-[380px] flex-shrink-0 border-l border-line">
         <InfoPanel />
       </div>
     </div>
@@ -657,46 +703,48 @@ const ProductCard: React.FC<{ product: any, index: number }> = ({ product, index
 
   return (
     <>
-      {open && <PhotoSliderModal product={product} onClose={() => setOpen(false)} />}
+      {/* Портал в body: секция #products создаёт stacking context (relative z-10),
+          внутри которого модалка оказалась бы под шапкой (z-50). */}
+      {open && createPortal(<PhotoSliderModal product={product} onClose={() => setOpen(false)} />, document.body)}
       <motion.div
         initial={{ opacity: 0, y: 30 }}
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, margin: "-50px" }}
         transition={{ duration: 0.6, delay: index * 0.1 }}
         onClick={() => setOpen(true)}
-        className="group relative flex flex-col h-full bg-white rounded-2xl overflow-hidden border border-gray-100 shadow-sm hover:shadow-xl transition-all duration-500 cursor-pointer"
+        className="group relative flex flex-col h-full bg-white rounded-2xl overflow-hidden border border-line hover:border-brand-200 shadow-sm hover:shadow-2xl hover:shadow-brand-900/10 transition-all duration-500 cursor-pointer"
       >
-        <div className="relative aspect-[4/3] overflow-hidden bg-gray-100">
-          <div className="absolute inset-0 bg-gray-900/10 group-hover:bg-gray-900/0 transition-colors duration-500 z-10 pointer-events-none" />
+        <div className="relative aspect-[4/3] overflow-hidden bg-brand-50">
+          <div className="absolute inset-0 bg-brand-950/15 group-hover:bg-brand-950/0 transition-colors duration-500 z-10 pointer-events-none" />
           <img
             src={coverPhoto}
             alt={product.title}
             className="w-full h-full object-cover transform group-hover:scale-105 transition-transform duration-700 ease-out"
           />
           {product.price && (
-            <div className="absolute top-4 right-4 z-20 bg-white/95 backdrop-blur-md px-4 py-2 rounded-xl text-sm font-bold text-gray-900 shadow-sm flex items-center border border-gray-100/50">
+            <div className="absolute top-4 right-4 z-20 bg-brand-600 px-4 py-2 rounded-full text-sm font-bold text-white shadow-lg shadow-brand-950/20">
               {product.price}
             </div>
           )}
           {product.photos?.length > 1 && (
-            <div className="absolute bottom-3 left-3 z-20 bg-black/50 text-white text-xs px-2 py-1 rounded-lg backdrop-blur-sm">
+            <div className="absolute bottom-3 left-3 z-20 bg-brand-950/60 text-white text-xs px-2.5 py-1 rounded-full backdrop-blur-sm">
               {product.photos.length} фото
             </div>
           )}
         </div>
 
         <div className="p-6 md:p-8 flex flex-col flex-grow">
-          <h4 className="text-xl md:text-2xl font-display font-bold mb-3 text-gray-900 group-hover:text-blue-600 transition-colors">
+          <h4 className="text-xl md:text-2xl font-display font-bold uppercase mb-3 text-ink group-hover:text-brand-600 transition-colors">
             {product.title}
           </h4>
-          <p className="text-gray-600 font-light leading-relaxed mb-8 flex-grow text-sm md:text-base">
+          <p className="text-muted font-light leading-relaxed mb-8 flex-grow text-sm md:text-base">
             {product.desc}
           </p>
 
-          <div className="mt-auto inline-flex items-center text-sm font-bold uppercase tracking-widest text-blue-600 group/btn">
-            <span className="mr-3 text-gray-900 group-hover:text-blue-600 transition-colors">Подробнее</span>
-            <div className="w-10 h-10 rounded-full bg-blue-50 flex items-center justify-center group-hover/btn:bg-blue-600 group-hover/btn:text-white transition-colors duration-300 border border-blue-100 group-hover/btn:border-transparent">
-              <ArrowRight size={16} className="group-hover/btn:translate-x-1 transition-transform" />
+          <div className="mt-auto inline-flex items-center text-sm font-bold uppercase tracking-widest text-brand-600">
+            <span className="mr-3 font-display tracking-wider text-ink group-hover:text-brand-600 transition-colors">Подробнее</span>
+            <div className="w-10 h-10 rounded-full bg-brand-50 flex items-center justify-center border border-brand-100 group-hover:bg-brand-600 group-hover:text-white group-hover:border-brand-600 transition-colors duration-300">
+              <ArrowRight size={16} className="group-hover:translate-x-0.5 transition-transform" />
             </div>
           </div>
         </div>
@@ -705,99 +753,92 @@ const ProductCard: React.FC<{ product: any, index: number }> = ({ product, index
   );
 };
 
-
 const Products = () => {
   return (
     <>
-      <section id="products" className="py-24 pt-16 lg:pt-20 bg-slate-50 relative z-10">
-      {/* Decorative top border for industrial feel */}
-      <div className="absolute top-0 left-0 w-full h-[1px] bg-gradient-to-r from-transparent via-blue-200/50 to-transparent"></div>
-      
-      <div className="container mx-auto px-6 max-w-7xl">
-        <div className="mb-16 text-center max-w-3xl mx-auto">
-          <div className="inline-flex items-center text-xs font-bold tracking-widest uppercase mb-4 text-blue-600">
-            <span className="w-8 h-[2px] bg-blue-600 mr-3 rounded-full"></span>
-            Каталог продукции
-            <span className="w-8 h-[2px] bg-blue-600 ml-3 rounded-full"></span>
-          </div>
-          <h2 className="text-4xl md:text-5xl lg:text-[56px] font-display font-bold tracking-tight text-gray-900 leading-tight">
-            Производственные решения
-          </h2>
-        </div>
+      <section id="products" className="py-24 pt-16 lg:pt-20 bg-ivory relative z-10">
+        <div className="absolute top-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-brand-200 to-transparent" />
 
-        {/* Серийная продукция */}
-        <div className="mb-24">
-          <div className="flex flex-col md:flex-row md:items-end justify-between mb-10 border-b border-gray-200 pb-6 gap-4">
-            <h3 className="text-3xl md:text-4xl font-display font-bold text-[#0F172A]">
-              Серийная продукция
-            </h3>
-            <span className="text-gray-500 font-medium">
-              Модели с фиксированными размерами и ценами
-            </span>
+        <div className="container mx-auto px-6 max-w-7xl">
+          <div className="mb-16 text-center max-w-3xl mx-auto">
+            <div className="text-brand-600 mb-4">
+              <Eyebrow center>Каталог продукции</Eyebrow>
+            </div>
+            <h2 className="text-4xl md:text-5xl lg:text-[3.5rem] font-display font-bold uppercase text-ink leading-tight">
+              Что мы производим
+            </h2>
           </div>
-          
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {serialProducts.map((product, idx) => (
-              <ProductCard key={product.id} product={product} index={idx} />
-            ))}
+
+          <div className="mb-24">
+            <div className="flex flex-col md:flex-row md:items-end justify-between mb-10 border-b border-line pb-6 gap-4">
+              <h3 className="text-3xl md:text-4xl font-display font-bold uppercase text-ink">
+                Серийная продукция
+              </h3>
+              <span className="text-muted font-medium">
+                Модели с фиксированными размерами и ценами
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+              {serialProducts.map((product, idx) => (
+                <ProductCard key={product.id} product={product} index={idx} />
+              ))}
+            </div>
           </div>
         </div>
+      </section>
 
-      </div>
-    </section>
+      <section id="custom-design" className="py-24 lg:py-32 bg-white relative overflow-hidden border-t border-line">
+        <div className="absolute inset-0 pointer-events-none z-0">
+          <div className="absolute inset-0" style={{ backgroundImage: 'linear-gradient(rgba(135, 34, 52, 0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(135, 34, 52, 0.03) 1px, transparent 1px)', backgroundSize: '60px 60px' }} />
 
-    <section id="custom-design" className="py-24 lg:py-32 bg-white relative overflow-hidden border-t border-gray-100">
-      {/* Background & Blueprint Graphics */}
-      <div className="absolute inset-0 pointer-events-none z-0">
-        <div className="absolute inset-0" style={{ backgroundImage: 'linear-gradient(rgba(15, 23, 42, 0.02) 1px, transparent 1px), linear-gradient(90deg, rgba(15, 23, 42, 0.02) 1px, transparent 1px)', backgroundSize: '60px 60px' }}></div>
-        
-        {/* Abstract Blueprint Element */}
-        <div className="absolute right-0 bottom-0 opacity-[0.04] text-[#0F172A] transform translate-x-1/4 translate-y-1/6 md:scale-125 lg:scale-150 origin-bottom-right">
-          <svg width="800" height="400" viewBox="0 0 800 400" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M100 300 L700 300 L700 150 L650 150 L600 100 L150 100 L100 150 Z" stroke="currentColor" strokeWidth="2" strokeDasharray="10 5" />
-            <circle cx="200" cy="300" r="40" stroke="currentColor" strokeWidth="2" />
-            <circle cx="200" cy="300" r="30" stroke="currentColor" strokeWidth="1" strokeDasharray="4 4" />
-            <circle cx="600" cy="300" r="40" stroke="currentColor" strokeWidth="2" />
-            <circle cx="600" cy="300" r="30" stroke="currentColor" strokeWidth="1" strokeDasharray="4 4" />
-            <path d="M150 150 L650 150" stroke="currentColor" strokeWidth="1" />
-            <path d="M200 100 L200 300" stroke="currentColor" strokeWidth="1" strokeDasharray="2 2"/>
-            <path d="M600 100 L600 300" stroke="currentColor" strokeWidth="1" strokeDasharray="2 2"/>
-            <rect x="250" y="120" width="300" height="150" stroke="currentColor" strokeWidth="1" strokeDasharray="5 5" />
-            <path d="M50 340 L750 340" stroke="currentColor" strokeWidth="1" strokeDasharray="20 10" />
-          </svg>
-        </div>
-      </div>
-
-      <div className="container mx-auto px-6 max-w-7xl relative z-10">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-16 lg:gap-8 items-center">
-          
-          <div className="lg:col-span-5 xl:col-span-6">
-             <motion.div
-               initial={{ opacity: 0, y: 30 }}
-               whileInView={{ opacity: 1, y: 0 }}
-               viewport={{ once: true, margin: "-100px" }}
-               transition={{ duration: 0.8, ease: "easeOut" }}
-             >
-               <div className="inline-flex items-center text-xs font-mono tracking-widest uppercase mb-6 text-blue-600">
-                 <span className="w-8 h-[1px] bg-blue-600 mr-4"></span>
-                 Спецпроекты
-               </div>
-               <h2 className="text-4xl md:text-5xl lg:text-6xl font-display font-bold text-slate-900 leading-tight mb-6">
-                 Проектирование и<br /> производство под заказ
-               </h2>
-               <p className="text-lg md:text-xl text-slate-500 font-light mb-12 max-w-xl">
-                 Разрабатываем и производим специализированные транспортные решения под задачи бизнеса и частных клиентов.
-               </p>
-
-               <a href="#contact" className="inline-flex items-center justify-center px-8 py-4 text-sm font-bold tracking-widest uppercase text-white bg-[#0F172A] hover:bg-black transition-colors">
-                 Обсудить проект
-                 <ArrowRight size={18} className="ml-3 text-blue-500" />
-               </a>
-             </motion.div>
+          {/* Чертёж прицепа в бордовом */}
+          <div className="absolute right-0 bottom-0 opacity-[0.07] text-brand-600 transform translate-x-1/4 translate-y-1/6 md:scale-125 lg:scale-150 origin-bottom-right">
+            <svg width="800" height="400" viewBox="0 0 800 400" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M100 300 L700 300 L700 150 L650 150 L600 100 L150 100 L100 150 Z" stroke="currentColor" strokeWidth="2" strokeDasharray="10 5" />
+              <circle cx="200" cy="300" r="40" stroke="currentColor" strokeWidth="2" />
+              <circle cx="200" cy="300" r="30" stroke="currentColor" strokeWidth="1" strokeDasharray="4 4" />
+              <circle cx="600" cy="300" r="40" stroke="currentColor" strokeWidth="2" />
+              <circle cx="600" cy="300" r="30" stroke="currentColor" strokeWidth="1" strokeDasharray="4 4" />
+              <path d="M150 150 L650 150" stroke="currentColor" strokeWidth="1" />
+              <path d="M200 100 L200 300" stroke="currentColor" strokeWidth="1" strokeDasharray="2 2" />
+              <path d="M600 100 L600 300" stroke="currentColor" strokeWidth="1" strokeDasharray="2 2" />
+              <rect x="250" y="120" width="300" height="150" stroke="currentColor" strokeWidth="1" strokeDasharray="5 5" />
+              <path d="M50 340 L750 340" stroke="currentColor" strokeWidth="1" strokeDasharray="20 10" />
+            </svg>
           </div>
+        </div>
 
-          <div className="lg:col-span-7 xl:col-span-6">
-             <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-12 gap-y-2">
+        <div className="container mx-auto px-6 max-w-7xl relative z-10">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-16 lg:gap-8 items-center">
+
+            <div className="lg:col-span-5 xl:col-span-6">
+              <motion.div
+                initial={{ opacity: 0, y: 30 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, margin: "-100px" }}
+                transition={{ duration: 0.8, ease: "easeOut" }}
+              >
+                <div className="text-brand-600 mb-6">
+                  <Eyebrow>Спецпроекты</Eyebrow>
+                </div>
+                <h2 className="text-4xl md:text-5xl lg:text-6xl font-display font-bold uppercase text-ink leading-[1.05] mb-6">
+                  Сделаем <span className="text-brand-600">под заказ</span>
+                </h2>
+                <p className="text-lg md:text-xl text-muted font-light mb-12 max-w-xl leading-relaxed">
+                  Разрабатываем и производим специализированные транспортные решения под задачи
+                  бизнеса и частных клиентов.
+                </p>
+
+                <a href="#contact" className="group inline-flex items-center justify-center px-8 py-4 text-sm font-bold tracking-widest uppercase text-white bg-brand-600 hover:bg-brand-700 rounded-full transition-colors shadow-lg shadow-brand-900/20">
+                  Обсудить проект
+                  <ArrowRight size={18} className="ml-3 group-hover:translate-x-1 transition-transform" />
+                </a>
+              </motion.div>
+            </div>
+
+            <div className="lg:col-span-7 xl:col-span-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-12 gap-y-2">
                 {customDirections.map((dir, idx) => (
                   <motion.div
                     key={idx}
@@ -805,23 +846,23 @@ const Products = () => {
                     whileInView={{ opacity: 1, y: 0 }}
                     viewport={{ once: true, margin: "-50px" }}
                     transition={{ duration: 0.6, delay: idx * 0.1, ease: "easeOut" }}
-                    className="group py-5 flex items-center border-b border-slate-100 hover:border-slate-200 transition-colors cursor-default"
+                    className="group py-5 flex items-center border-b border-line hover:border-brand-200 transition-colors cursor-default"
                   >
-                     <span className="text-slate-300 font-mono text-xs mr-5 group-hover:text-blue-500 transition-colors duration-300">
-                       0{idx + 1}
-                     </span>
-                     <span className="text-lg md:text-xl font-display font-medium text-slate-800 relative inline-block">
-                       {dir}
-                       <span className="absolute -bottom-1.5 left-0 w-0 h-[2px] bg-blue-600 group-hover:w-full transition-all duration-500 ease-out"></span>
-                     </span>
+                    <span className="text-brand-200 font-display text-sm mr-5 group-hover:text-brand-600 transition-colors duration-300">
+                      0{idx + 1}
+                    </span>
+                    <span className="text-lg md:text-xl font-display font-medium uppercase text-ink relative inline-block">
+                      {dir}
+                      <span className="absolute -bottom-1.5 left-0 w-0 h-0.5 bg-brand-600 group-hover:w-full transition-all duration-500 ease-out" />
+                    </span>
                   </motion.div>
                 ))}
-             </div>
-          </div>
+              </div>
+            </div>
 
+          </div>
         </div>
-      </div>
-    </section>
+      </section>
     </>
   );
 };
@@ -833,7 +874,7 @@ const reviews = [
     date: "9 апреля 2025",
     text: "Долго искал прицеп, в магазинах не могли предложить под мои параметры. Ребята молодцы — в кратчайшие сроки изготовили прицеп. Всем рекомендую. Качество отличное!",
     initials: "М",
-    color: "bg-blue-600",
+    color: "bg-brand-400",
   },
   {
     name: "Равиль Тактаев",
@@ -841,7 +882,7 @@ const reviews = [
     date: "4 февраля 2025",
     text: "Приобрёл прицеп платформу. Качество платформы и обслуживания отличное! На все мои вопросы ответы получил. Всё чётко и быстро! Рекомендую.",
     initials: "Р",
-    color: "bg-emerald-600",
+    color: "bg-brand-500",
   },
   {
     name: "Зиля К.",
@@ -849,7 +890,7 @@ const reviews = [
     date: "2 февраля 2025",
     text: "Очень доволен покупкой. Качество выше, чем у большинства серийных прицепов. Исполнение оперативное, общение по делу, без воды.",
     initials: "З",
-    color: "bg-violet-600",
+    color: "bg-brand-600",
   },
   {
     name: "Иван",
@@ -857,7 +898,7 @@ const reviews = [
     date: "24 февраля 2025",
     text: "Продавец очень хороший. Качественно и быстро сделали прицеп. Можно договориться о любом нужном варианте. Ставлю пять звёзд.",
     initials: "И",
-    color: "bg-orange-500",
+    color: "bg-brand-500",
   },
   {
     name: "Ильдар",
@@ -865,7 +906,7 @@ const reviews = [
     date: "4 марта 2025",
     text: "Приобрёл прицеп-платформу, доволен покупкой. Качество на уровне, всё сделано аккуратно и в срок.",
     initials: "И",
-    color: "bg-sky-600",
+    color: "bg-brand-400",
   },
   {
     name: "Павел",
@@ -873,34 +914,32 @@ const reviews = [
     date: "4 марта 2025",
     text: "Рекомендую — прицеп хороший и продавец молодец. Всё чётко, без лишних слов. Качество соответствует цене и даже выше.",
     initials: "П",
-    color: "bg-rose-600",
+    color: "bg-brand-600",
   },
 ];
 
 const TestimonialsBlock = () => {
   return (
-    <section id="testimonials" className="py-24 bg-[#0a0f1c] relative overflow-hidden border-t border-slate-800">
-      <div className="absolute inset-0 z-0">
-        <div className="absolute top-0 right-0 w-1/2 h-full bg-gradient-to-l from-blue-900/10 to-transparent" />
-      </div>
+    <section id="testimonials" className="py-24 bg-gradient-to-b from-brand-950 via-brand-900 to-brand-950 relative overflow-hidden">
+      <img
+        src="/logo/emblem-white.png"
+        alt=""
+        aria-hidden="true"
+        className="absolute -right-16 -bottom-16 w-[420px] opacity-[0.04] pointer-events-none select-none"
+      />
 
       <div className="container mx-auto px-6 max-w-7xl relative z-10">
         <div className="mb-14">
-          <div className="inline-flex items-center text-xs font-mono tracking-widest uppercase mb-4 text-blue-500">
-            <span className="w-8 h-[1px] bg-blue-500 mr-4" />
-            Отзывы клиентов
+          <div className="text-brand-300 mb-4">
+            <Eyebrow>Отзывы клиентов</Eyebrow>
           </div>
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-            <h2 className="text-4xl md:text-5xl font-display font-bold text-white">
+            <h2 className="text-4xl md:text-5xl font-display font-bold uppercase text-white">
               Что говорят покупатели
             </h2>
-            <div className="flex items-center gap-3 text-sm text-gray-400">
+            <div className="flex items-center gap-3 text-sm text-white/60">
               <div className="flex">
-                {[1,2,3,4,5].map(i => (
-                  <svg key={i} className="w-5 h-5 text-yellow-400" fill="currentColor" viewBox="0 0 20 20">
-                    <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
-                  </svg>
-                ))}
+                {[1, 2, 3, 4, 5].map(i => <Star key={i} className="w-5 h-5 text-amber-400" />)}
               </div>
               <span className="text-white font-bold text-lg">5.0</span>
               <span>· 9 отзывов на Авито</span>
@@ -916,28 +955,21 @@ const TestimonialsBlock = () => {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, margin: "-50px" }}
               transition={{ duration: 0.5, delay: i * 0.08 }}
-              className="bg-white/5 border border-white/8 rounded-2xl p-6 flex flex-col gap-4 hover:bg-white/8 transition-colors"
+              className="bg-white/[0.06] border border-white/10 rounded-2xl p-6 flex flex-col gap-4 hover:bg-white/10 hover:border-white/20 transition-colors backdrop-blur-sm"
             >
-              {/* Stars */}
               <div className="flex gap-0.5">
-                {[1,2,3,4,5].map(s => (
-                  <svg key={s} className="w-4 h-4 text-yellow-400" fill="currentColor" viewBox="0 0 20 20">
-                    <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
-                  </svg>
-                ))}
+                {[1, 2, 3, 4, 5].map(s => <Star key={s} className="w-4 h-4 text-amber-400" />)}
               </div>
 
-              {/* Text */}
-              <p className="text-gray-300 text-sm leading-relaxed flex-1">«{r.text}»</p>
+              <p className="text-white/75 text-sm leading-relaxed flex-1">«{r.text}»</p>
 
-              {/* Author */}
               <div className="flex items-center gap-3 pt-2 border-t border-white/10">
-                <div className={`w-9 h-9 rounded-full ${r.color} flex items-center justify-center text-white text-sm font-bold flex-shrink-0`}>
+                <div className={`w-9 h-9 rounded-full ${r.color} flex items-center justify-center text-white text-sm font-bold flex-shrink-0 ring-1 ring-white/20`}>
                   {r.initials}
                 </div>
                 <div>
                   <div className="text-white text-sm font-semibold">{r.name}</div>
-                  <div className="text-gray-500 text-xs">{r.product} · {r.date}</div>
+                  <div className="text-white/45 text-xs">{r.product} · {r.date}</div>
                 </div>
               </div>
             </motion.div>
@@ -950,52 +982,45 @@ const TestimonialsBlock = () => {
 
 const Process = () => {
   return (
-    <section id="process" className="py-24 bg-slate-50 relative overflow-hidden">
+    <section id="process" className="py-24 bg-ivory relative overflow-hidden">
       <div className="container mx-auto px-6 max-w-7xl">
         <div className="text-center mb-24 relative z-10">
-          <div className="inline-flex items-center text-xs font-mono tracking-widest uppercase mb-4 text-blue-600">
-            <span className="w-8 h-[1px] bg-blue-600 mr-4"></span>
-            Этапы
-            <span className="w-8 h-[1px] bg-blue-600 ml-4"></span>
+          <div className="text-brand-600 mb-4">
+            <Eyebrow center>Этапы</Eyebrow>
           </div>
-          <h2 className="text-4xl md:text-5xl font-display font-bold text-gray-900">Как мы работаем</h2>
+          <h2 className="text-4xl md:text-5xl font-display font-bold uppercase text-ink">Как мы работаем</h2>
         </div>
-        
+
         <div className="relative">
-          {/* Subtle horizontal connecting line for desktop */}
-          <div className="hidden lg:block absolute top-[2.5rem] left-[10%] right-[10%] h-[1px] bg-gradient-to-r from-transparent via-blue-200 to-transparent z-0"></div>
+          <div className="hidden lg:block absolute top-10 left-[10%] right-[10%] h-px bg-gradient-to-r from-transparent via-brand-200 to-transparent z-0" />
 
           <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-16 lg:gap-8 pt-4">
             {processSteps.map((step, idx) => {
               const Icon = step.icon;
               return (
-                <motion.div 
+                <motion.div
                   initial={{ opacity: 0, y: 20 }}
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true }}
                   transition={{ duration: 0.5, delay: idx * 0.1 }}
-                  key={step.id} 
+                  key={step.id}
                   className="relative group"
                 >
                   <div className="relative z-10 flex flex-col items-center text-center h-full">
-                    
-                    {/* Accent Blue Semi-transparent Number in Background */}
-                    <div className="absolute -top-14 left-1/2 -translate-x-1/2 text-[140px] font-black text-blue-600/[0.04] select-none -z-10 group-hover:text-blue-600/[0.08] transition-all duration-500 group-hover:-translate-y-2 leading-none">
+                    <div className="absolute -top-14 left-1/2 -translate-x-1/2 font-display text-[140px] font-bold text-brand-600/[0.06] select-none -z-10 group-hover:text-brand-600/[0.12] transition-all duration-500 group-hover:-translate-y-2 leading-none">
                       {step.id}
                     </div>
 
-                    {/* Icon container */}
-                    <div className="w-20 h-20 bg-white rounded-2xl flex items-center justify-center mb-8 shadow-xl shadow-blue-900/5 ring-1 ring-black/5 group-hover:shadow-blue-500/20 group-hover:-translate-y-1 transition-all duration-500 relative z-10 group-hover:ring-blue-100">
-                      <Icon className="text-blue-600" size={32} strokeWidth={1.5} />
+                    <div className="w-20 h-20 bg-white rounded-2xl flex items-center justify-center mb-8 shadow-xl shadow-brand-900/5 ring-1 ring-line group-hover:ring-brand-200 group-hover:shadow-brand-600/20 group-hover:-translate-y-1 transition-all duration-500 relative z-10">
+                      <Icon className="text-brand-600" size={32} strokeWidth={1.5} />
                     </div>
 
-                    <h4 className="text-xl font-display font-bold mb-3 text-gray-900">{step.title}</h4>
-                    <p className="text-gray-600 font-light text-sm px-2 leading-relaxed">{step.desc}</p>
+                    <h4 className="text-xl font-display font-bold uppercase mb-3 text-ink">{step.title}</h4>
+                    <p className="text-muted font-light text-sm px-2 leading-relaxed">{step.desc}</p>
                   </div>
 
-                  {/* Vertical subtle line for mobile/tablet */}
                   {idx !== processSteps.length - 1 && (
-                    <div className="md:hidden absolute top-[5rem] left-1/2 -translate-x-1/2 w-[1px] h-[calc(100%+4rem)] bg-gradient-to-b from-blue-200 via-blue-100 to-transparent -z-10"></div>
+                    <div className="md:hidden absolute top-20 left-1/2 -translate-x-1/2 w-px h-[calc(100%+4rem)] bg-gradient-to-b from-brand-200 via-brand-100 to-transparent -z-10" />
                   )}
                 </motion.div>
               );
@@ -1007,85 +1032,148 @@ const Process = () => {
   );
 };
 
-const Contact = () => {
+const inputClass =
+  "w-full bg-white border border-line rounded-xl px-4 py-3 text-ink placeholder:text-muted/50 focus:outline-none focus:border-brand-600 focus:ring-4 focus:ring-brand-100 transition-all disabled:opacity-60";
+
+const LeadForm = () => {
+  const [form, setForm] = useState({ name: '', phone: '', message: '', company: '' });
+  const [status, setStatus] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
+  const [error, setError] = useState('');
+
+  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+    setForm(f => ({ ...f, [k]: e.target.value }));
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (status === 'sending') return;
+
+    if (form.name.trim().length < 2) return setError('Укажите, как к вам обращаться.');
+    if ((form.phone.match(/\d/g) || []).length < 10) return setError('Укажите телефон — по нему мы перезвоним.');
+
+    setError('');
+    setStatus('sending');
+    try {
+      const res = await fetch('/api/lead', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(form),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Не удалось отправить заявку.');
+      setStatus('sent');
+    } catch (err: any) {
+      setError(err.message || 'Не удалось отправить заявку. Позвоните нам, пожалуйста.');
+      setStatus('error');
+    }
+  };
+
+  if (status === 'sent') {
+    return (
+      <div className="text-center py-10">
+        <div className="w-16 h-16 rounded-full bg-brand-600 flex items-center justify-center mx-auto mb-6">
+          <Check size={32} className="text-white" strokeWidth={3} />
+        </div>
+        <h4 className="text-2xl font-display font-bold uppercase text-ink mb-3">Заявка отправлена</h4>
+        <p className="text-muted mb-8">Свяжемся с вами в ближайшее время. Если вопрос срочный — звоните.</p>
+        <a href="tel:+79174770317" className="inline-flex items-center gap-2 text-brand-600 font-bold text-lg hover:text-brand-700 transition-colors">
+          <Phone size={18} /> 8 (917) 477-03-17
+        </a>
+      </div>
+    );
+  }
+
+  const sending = status === 'sending';
+
   return (
-    <section id="contact" className="py-24 bg-[#0F172A] border-t border-white/5">
-      <div className="container mx-auto px-6 max-w-7xl flex flex-col lg:flex-row gap-16">
+    <form className="space-y-6" onSubmit={submit} noValidate>
+      <div>
+        <label htmlFor="lead-name" className="eyebrow block text-xs text-muted mb-2">Ваше имя</label>
+        <input id="lead-name" name="name" type="text" autoComplete="name" disabled={sending}
+          value={form.name} onChange={set('name')} className={inputClass} placeholder="Иван Иванов" />
+      </div>
+      <div>
+        <label htmlFor="lead-phone" className="eyebrow block text-xs text-muted mb-2">Телефон</label>
+        <input id="lead-phone" name="phone" type="tel" autoComplete="tel" inputMode="tel" disabled={sending}
+          value={form.phone} onChange={set('phone')} className={inputClass} placeholder="+7 (___) ___-__-__" />
+      </div>
+      <div>
+        <label htmlFor="lead-message" className="eyebrow block text-xs text-muted mb-2">Что требуется изготовить?</label>
+        <textarea id="lead-message" name="message" rows={4} disabled={sending}
+          value={form.message} onChange={set('message')} className={`${inputClass} resize-none`}
+          placeholder="Опишите задачу в свободной форме..." />
+      </div>
+
+      {/* Honeypot: скрыт от людей, но виден спам-ботам — если заполнен, заявку молча отбрасываем */}
+      <input type="text" name="company" tabIndex={-1} autoComplete="off" aria-hidden="true"
+        value={form.company} onChange={set('company')}
+        className="absolute w-px h-px -left-[9999px] opacity-0 pointer-events-none" />
+
+      {error && (
+        <p className="text-sm text-brand-700 bg-brand-50 border-l-2 border-brand-600 px-3 py-2 rounded-r" role="alert">
+          {error}
+        </p>
+      )}
+
+      <button type="submit" disabled={sending}
+        className="w-full bg-brand-600 hover:bg-brand-700 text-white py-4 rounded-full font-bold uppercase tracking-widest text-sm transition-all hover:scale-[1.02] shadow-lg shadow-brand-900/20 disabled:opacity-70 disabled:cursor-not-allowed disabled:hover:scale-100 flex items-center justify-center gap-2">
+        {sending && <Loader2 size={18} className="animate-spin" />}
+        {sending ? 'Отправляем…' : 'Получить расчет'}
+      </button>
+      <p className="text-xs text-muted text-center">
+        Нажимая кнопку, вы соглашаетесь с политикой конфиденциальности.
+      </p>
+    </form>
+  );
+};
+
+const Contact = () => {
+  const contacts = [
+    { icon: Phone, label: 'Телефон', value: '8 (917) 477-03-17', href: 'tel:+79174770317' },
+    { icon: Mail, label: 'E-mail', value: 'tuganf@yandex.ru', href: 'mailto:tuganf@yandex.ru' },
+    { icon: MapPin, label: 'Производство', value: 'Респ. Башкортостан, Абзелиловский район, с. Аскарово' },
+  ];
+
+  return (
+    <section id="contact" className="py-24 bg-brand-950 relative overflow-hidden">
+      <div className="absolute inset-0 pointer-events-none">
+        <div className="absolute left-[-5%] top-[10%] w-[35%] h-[50%] rounded-full bg-brand-600/20 blur-[140px]" />
+      </div>
+
+      <div className="container mx-auto px-6 max-w-7xl flex flex-col lg:flex-row gap-16 relative z-10">
         <div className="lg:w-1/2">
-          <h2 className="text-4xl md:text-6xl font-display font-bold mb-6">Готовы обсудить ваш проект?</h2>
-          <p className="text-gray-400 font-light text-lg mb-12">
-            Оставьте заявку, и наши инженеры свяжутся с вами для предварительного расчета стоимости 
-            и сроков производства вашего транспортного средства.
+          <div className="text-brand-300 mb-6">
+            <Eyebrow>Контакты</Eyebrow>
+          </div>
+          <h2 className="text-4xl md:text-6xl font-display font-bold uppercase text-white mb-6 leading-[1.05]">
+            Обсудим <br /><span className="text-brand-300">ваш прицеп?</span>
+          </h2>
+          <p className="text-white/60 font-light text-lg mb-12 leading-relaxed">
+            Оставьте заявку — посчитаем стоимость и сроки под вашу задачу и ответим на все вопросы.
           </p>
 
           <div className="space-y-6">
-            <div className="flex items-center gap-4">
-              <div className="w-12 h-12 rounded-full border border-white/10 flex items-center justify-center">
-                <Phone size={20} className="text-gray-300" />
-              </div>
-              <div>
-                <div className="text-sm text-gray-500 uppercase tracking-widest">Телефон</div>
-                <div className="text-xl font-medium">8 (917) 477-03-17</div>
-              </div>
-            </div>
-            <div className="flex items-center gap-4">
-              <div className="w-12 h-12 rounded-full border border-white/10 flex items-center justify-center">
-                <Mail size={20} className="text-gray-300" />
-              </div>
-              <div>
-                <div className="text-sm text-gray-500 uppercase tracking-widest">E-mail</div>
-                <div className="text-xl font-medium">tuganf@yandex.ru</div>
-              </div>
-            </div>
-            <div className="flex items-center gap-4">
-              <div className="w-12 h-12 rounded-full border border-white/10 flex items-center justify-center">
-                <MapPin size={20} className="text-gray-300" />
-              </div>
-              <div>
-                <div className="text-sm text-gray-500 uppercase tracking-widest">Производство</div>
-                <div className="text-base md:text-xl font-medium">Респ. Башкортостан, Абзелиловский район, с. Аскарово</div>
-              </div>
-            </div>
+            {contacts.map((c, i) => {
+              const Icon = c.icon;
+              const Tag = c.href ? 'a' : 'div';
+              return (
+                <Tag key={i} href={c.href} className="flex items-center gap-4 group">
+                  <div className="w-12 h-12 rounded-full border border-white/15 bg-white/5 flex items-center justify-center flex-shrink-0 group-hover:border-brand-400 group-hover:bg-brand-600 transition-colors">
+                    <Icon size={20} className="text-brand-300 group-hover:text-white transition-colors" />
+                  </div>
+                  <div>
+                    <div className="eyebrow text-xs text-white/40">{c.label}</div>
+                    <div className="text-base md:text-xl font-medium text-white">{c.value}</div>
+                  </div>
+                </Tag>
+              );
+            })}
           </div>
         </div>
 
         <div className="lg:w-1/2">
-          <div className="glass-panel p-8 md:p-12 rounded-2xl relative overflow-hidden">
-            <div className="absolute top-0 right-0 w-64 h-64 bg-blue-500/10 blur-[100px] rounded-full pointer-events-none" />
-            
-            <h3 className="text-2xl font-display font-bold mb-8">Отправить запрос</h3>
-            <form className="space-y-6 relative z-10" onSubmit={(e) => e.preventDefault()}>
-              <div>
-                <label className="block text-xs uppercase tracking-widest text-gray-400 font-semibold mb-2">Ваше имя</label>
-                <input 
-                  type="text" 
-                  className="w-full bg-black/40 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-blue-500 transition-colors"
-                  placeholder="Иван Иванов"
-                />
-              </div>
-              <div>
-                <label className="block text-xs uppercase tracking-widest text-gray-400 font-semibold mb-2">Телефон</label>
-                <input 
-                  type="tel" 
-                  className="w-full bg-black/40 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-blue-500 transition-colors"
-                  placeholder="+7 (___) ___-__-__"
-                />
-              </div>
-              <div>
-                <label className="block text-xs uppercase tracking-widest text-gray-400 font-semibold mb-2">Что требуется изготовить?</label>
-                <textarea 
-                  rows={4}
-                  className="w-full bg-black/40 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-blue-500 transition-colors resize-none"
-                  placeholder="Опишите задачу в свободной форме..."
-                />
-              </div>
-              <button type="submit" className="w-full bg-white text-black py-4 rounded-lg font-bold uppercase tracking-widest text-sm transition-transform hover:scale-[1.02]">
-                Получить расчет
-              </button>
-              <p className="text-xs text-gray-500 text-center">
-                Нажимая кнопку, вы соглашаетесь с политикой конфиденциальности.
-              </p>
-            </form>
+          <div className="bg-ivory p-8 md:p-12 rounded-3xl shadow-2xl shadow-brand-950/50">
+            <h3 className="text-2xl font-display font-bold uppercase text-ink mb-8">Отправить запрос</h3>
+            <LeadForm />
           </div>
         </div>
       </div>
@@ -1095,31 +1183,30 @@ const Contact = () => {
 
 const Footer = () => {
   return (
-    <footer className="bg-[#0a0f1c] py-12 border-t border-white/5">
+    <footer className="bg-brand-950 py-12 border-t border-white/10">
       <div className="container mx-auto px-6 max-w-7xl">
         <div className="flex flex-col md:flex-row justify-between items-center md:items-start gap-8">
-          <div>
-            <div className="text-2xl font-display font-bold tracking-tight mb-4">
-              КОСМОС
-            </div>
-            <p className="text-gray-500 text-sm max-w-sm">
-              Производство надежных прицепов и других транспортных модулей премиум-класса для бизнеса и путешествий
+          <div className="text-center md:text-left">
+            <img src="/logo/lockup-v-white.png" alt={`${BRAND}. ${TAGLINE}`} className="h-24 w-auto mb-5 mx-auto md:mx-0" />
+            <p className="text-white/45 text-sm max-w-sm">
+              Собственное производство в Республике Башкортостан.
+              Полный цикл: от чертежа до документов для ГИБДД.
             </p>
           </div>
-          
+
           <div className="flex gap-4">
-            <a href="https://www.instagram.com/aitugan_fattakhov" target="_blank" rel="noopener noreferrer" className="w-10 h-10 rounded-full border border-white/10 flex items-center justify-center hover:bg-white/10 transition-colors" aria-label="Instagram">
+            <a href="https://www.instagram.com/aitugan_fattakhov" target="_blank" rel="noopener noreferrer" className="w-10 h-10 rounded-full border border-white/15 flex items-center justify-center text-white/70 hover:bg-brand-600 hover:border-brand-600 hover:text-white transition-colors" aria-label="Instagram">
               <Instagram size={18} />
             </a>
-            <a href="https://vk.ru/cosmos_abz" target="_blank" rel="noopener noreferrer" className="w-10 h-10 rounded-full border border-white/10 flex items-center justify-center hover:bg-white/10 transition-colors text-xs font-bold" aria-label="VK">
+            <a href="https://vk.ru/cosmos_abz" target="_blank" rel="noopener noreferrer" className="w-10 h-10 rounded-full border border-white/15 flex items-center justify-center text-white/70 hover:bg-brand-600 hover:border-brand-600 hover:text-white transition-colors text-xs font-bold" aria-label="VK">
               VK
             </a>
           </div>
         </div>
-        
-        <div className="mt-12 pt-8 border-t border-white/10 flex flex-col md:flex-row justify-between items-center text-sm text-gray-500">
-          <p>© {new Date().getFullYear()} КОСМОС. Все права защищены.</p>
-          <div className="flex gap-4 mt-4 md:mt-0">
+
+        <div className="mt-12 pt-8 border-t border-white/10 flex flex-col md:flex-row justify-between items-center text-sm text-white/40 gap-4">
+          <p>© {new Date().getFullYear()} {BRAND}. Все права защищены.</p>
+          <div className="flex gap-4">
             <a href="#" className="hover:text-white transition-colors">Политика конфиденциальности</a>
             <a href="#" className="hover:text-white transition-colors">Договор оферты</a>
           </div>
@@ -1131,7 +1218,7 @@ const Footer = () => {
 
 export default function App() {
   return (
-    <div className="bg-white min-h-screen font-sans overflow-x-hidden selection:bg-blue-600/30">
+    <div className="bg-ivory min-h-screen font-sans overflow-x-hidden">
       <Navbar />
       <Hero />
       <About />

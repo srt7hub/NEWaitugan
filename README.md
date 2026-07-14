@@ -1,20 +1,101 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
-</div>
+# Главный по прицепам — сайт
 
-# Run and deploy your AI Studio app
+Лендинг производителя прицепов. React + Vite + Tailwind, заявки с формы уходят в Telegram.
 
-This contains everything you need to run your app locally.
+## Приём заявок
 
-View your app in AI Studio: https://ai.studio/apps/8c129615-7640-4799-86fe-d4ca19defa0e
+Форма шлёт `POST /api/lead` на `server.js`, тот пересылает заявку боту в Telegram.
 
-## Run Locally
+**Токен бота живёт только на сервере.** Его нельзя класть в код фронтенда или в
+переменные с префиксом `VITE_` — Vite вшивает их в публичный бандл, и любой посетитель
+прочитает токен через DevTools. С токеном посторонний может читать все входящие заявки
+(имена и телефоны клиентов) и спамить в чат.
 
-**Prerequisites:**  Node.js
+### 1. Завести бота
 
+1. В Telegram напишите **@BotFather** → `/newbot` → получите **токен**.
+2. Создайте группу для заявок, добавьте туда бота.
+3. Напишите в группу любое сообщение, затем откройте в браузере:
+   `https://api.telegram.org/bot<ВАШ_ТОКЕН>/getUpdates`
+   Найдите `result[].message.chat.id` — это **chat_id** (у групп он отрицательный).
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+Если `getUpdates` возвращает пустой список — у бота включён приватный режим:
+в @BotFather → `/mybots` → ваш бот → *Bot Settings* → *Group Privacy* → **Turn off**,
+затем ещё раз напишите в группу.
+
+### 2. Настроить окружение
+
+```bash
+cp .env.example .env
+```
+
+Заполните в `.env`:
+
+```
+TELEGRAM_BOT_TOKEN="123456789:AA..."
+TELEGRAM_CHAT_ID="-1001234567890"
+PORT="8080"
+```
+
+`.env` в git не попадает (`.gitignore`).
+
+## Локальная разработка
+
+Нужны два процесса:
+
+```bash
+npm install
+npm run server   # бэкенд на :8080 (принимает заявки)
+npm run dev      # фронтенд на :3000, /api проксируется на :8080
+```
+
+Открыть http://localhost:3000
+
+## Запуск на VPS
+
+```bash
+npm ci
+npm run build     # собирает dist/
+npm start         # server.js раздаёт dist/ и обслуживает /api/lead
+```
+
+Держать процесс живым удобнее через pm2:
+
+```bash
+npm i -g pm2
+pm2 start server.js --name pricepy
+pm2 save && pm2 startup
+```
+
+Наружу сервер лучше выставлять через nginx с HTTPS, проксируя на `localhost:8080`:
+
+```nginx
+location / {
+    proxy_pass http://localhost:8080;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header Host $host;
+}
+```
+
+Заголовок `X-Forwarded-For` важен: без него все заявки будут выглядеть как с одного IP,
+и защита от флуда начнёт блокировать реальных клиентов (в `server.js` включён
+`app.set('trust proxy', 1)`).
+
+## Защита формы
+
+- **honeypot** — скрытое поле `company`; заполнено → заявка молча отбрасывается;
+- **лимит** — не больше 5 заявок с одного IP за 10 минут. Ошибки валидации лимит
+  не расходуют, иначе опечатка в телефоне отнимала бы попытки у живого человека;
+- **валидация** — и на клиенте, и на сервере (имя от 2 символов, телефон от 10 цифр);
+- длина полей ограничена, HTML экранируется.
+
+## Проверка, что всё связалось
+
+```bash
+curl -X POST localhost:8080/api/lead \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Тест","phone":"+79174770317","message":"Проверка"}'
+```
+
+Ждём `{"ok":true}` и сообщение в группе. Если пришла ошибка — смотрите логи сервера
+(`pm2 logs pricepy`): ответ Telegram пишется туда, но наружу не отдаётся.
