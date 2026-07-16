@@ -59,10 +59,13 @@ app.post('/api/lead', async (req, res) => {
     return res.status(429).json({ error: 'Слишком много заявок. Попробуйте позже или позвоните нам.' });
   }
 
-  const { name, phone, message, company } = req.body ?? {};
+  const { name, phone, message, company, agreed } = req.body ?? {};
 
   // honeypot: настоящий человек это поле не видит и не заполняет
   if (clean(company, 100)) return res.json({ ok: true });
+
+  // согласие на обработку ПДн (152-ФЗ) — обязательно, проверяем и на сервере
+  if (agreed !== true) return res.status(400).json({ error: 'Требуется согласие на обработку персональных данных.' });
 
   const n = clean(name, 100);
   const p = clean(phone, 30);

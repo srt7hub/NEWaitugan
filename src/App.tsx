@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, animate, useMotionValue, useMotionTemplate, useAnimationFrame } from 'motion/react';
 import { GridPattern } from './components/ui/the-infinite-grid';
+import Privacy from './Privacy';
 import {
   ArrowRight,
   Check,
@@ -23,13 +24,18 @@ import {
 const BRAND = 'ГЛАВНЫЙ ПО ПРИЦЕПАМ';
 const TAGLINE = 'Производство прицепов для хозяйства и бизнеса';
 
-const makePhotos = (folder: string, count: number, prefix = '', ext = 'jpeg') =>
-  Array.from({ length: count }, (_, i) => `/photos/${folder}/${prefix}${i + 1}.${ext}`);
+/* У каждого фото три варианта: полный (модалка), -card (обложка карточки) и
+   -thumb (лента миниатюр 56×40 — раньше туда грузился полноразмерный файл). */
+const makePhotos = (folder: string, count: number, prefix = '') =>
+  Array.from({ length: count }, (_, i) => `/photos/${folder}/${prefix}${i + 1}.webp`);
+
+const sized = (src: string, variant: 'card' | 'thumb') =>
+  src.replace(/\.webp$/, `-${variant}.webp`);
 
 const serialProducts = [
   {
     id: 'p1', title: 'Платформы одноосные', price: 'от 43 000 ₽',
-    photos: makePhotos('1osn', 6), cover: '/1os.jpg',
+    photos: makePhotos('1osn', 6), cover: '/1os.webp',
     desc: 'Базовые одноосные платформы для перевозки легких грузов. Цены указаны без колёс. Доплата за 1 колесо — 5 200 ₽.',
     note: 'Ступицы 4×98 (R13, R14). По запросу: 5×139.7 (Нива, R15, R16).',
     included: ['Документы для ГИБДД', 'Окрашенная рама', 'Рессоры', 'Ось', 'Амортизаторы', 'Ступицы', 'Полная электрика', 'Крылья', 'Замок фаркопа', 'Задние фары', 'Светоотражатели'],
@@ -44,7 +50,7 @@ const serialProducts = [
   },
   {
     id: 'p2', title: 'Платформы двухосные', price: 'от 58 000 ₽',
-    photos: makePhotos('2osn', 5), cover: '/2os.jpg',
+    photos: makePhotos('2osn', 5), cover: '/2os.webp',
     desc: 'Усиленные двухосные платформы для тяжелых и габаритных грузов. Цены указаны без колёс. Доплата за 1 колесо — 5 200 ₽.',
     note: 'Ступицы 4×98 (R13, R14). По запросу: 5×139.7 (Нива, R15, R16).',
     included: ['Документы для ГИБДД', 'Окрашенная рама', 'Рессоры', 'Ось', 'Амортизаторы', 'Ступицы', 'Полная электрика', 'Крылья', 'Замок фаркопа', 'Задние фары', 'Светоотражатели'],
@@ -59,7 +65,7 @@ const serialProducts = [
   },
   {
     id: 'p3', title: 'Одноосный прицеп с бортом', price: 'от 53 000 ₽',
-    photos: makePhotos('1osnBEZ', 6), cover: '/photos/1osnBEZ/3.jpeg',
+    photos: makePhotos('1osnBEZ', 6), cover: '/photos/1osnBEZ/3.webp',
     desc: 'Одноосный прицеп с металлическими бортами без тента. Передний и задний борт открываются.',
     included: ['Документы для ГИБДД', 'Окрашенная рама', 'Борта', 'Рессоры', 'Ось', 'Ступицы', 'Полная электрика', 'Крылья', 'Замок фаркопа', 'Задние фары'],
     sizes: [
@@ -178,13 +184,13 @@ const serialProducts = [
   },
   {
     id: 'p12', title: 'Пожарный прицеп', price: 'Цена по запросу',
-    photos: makePhotos('pozharnyi', 4, 'p', 'jpg'), cover: '/photos/pozharnyi/p3.jpg',
+    photos: makePhotos('pozharnyi', 4, 'p'), cover: '/photos/pozharnyi/p3.webp',
     desc: 'Одноосный прицеп с ёмкостью для воды и мотопомпой. Для тушения возгораний и подвоза воды в населённых пунктах, на дачных участках и фермах.',
     included: ['Документы для ГИБДД', 'Окрашенная рама', 'Ёмкость для воды', 'Мотопомпа', 'Пожарный рукав', 'Пожарный ствол', 'Рессоры', 'Ось', 'Ступицы', 'Полная электрика', 'Замок фаркопа', 'Задние фары'],
   },
   {
     id: 'p13', title: 'Лодочный прицеп', price: 'Цена по запросу',
-    photos: makePhotos('lodochnyi', 3, 'l', 'jpg'),
+    photos: makePhotos('lodochnyi', 3, 'l'),
     desc: 'Одноосный прицеп для перевозки и спуска лодок и катеров. Регулируемые ложементы, подкатные ролики и лебёдка для погрузки на воде.',
     included: ['Документы для ГИБДД', 'Окрашенная рама', 'Ложементы', 'Ролики', 'Лебёдка', 'Рессоры', 'Ось', 'Ступицы', 'Полная электрика', 'Крылья', 'Замок фаркопа', 'Задние фары', 'Светоотражатели'],
   },
@@ -339,21 +345,49 @@ const Navbar = () => {
 };
 
 const Hero = () => {
+  /* Видео крутим только на десктопе. На телефоне autoPlay всё равно заставил бы
+     браузер скачать ~1.3 МБ ради фона — на мобильном интернете это дорого,
+     поэтому там показываем постер (21 КБ). Учитываем и «уменьшить движение». */
+  const [playVideo, setPlayVideo] = useState(false);
+  useEffect(() => {
+    const wide = window.matchMedia('(min-width: 768px)');
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const sync = () => setPlayVideo(wide.matches && !calm.matches);
+    sync();
+    wide.addEventListener('change', sync);
+    calm.addEventListener('change', sync);
+    return () => {
+      wide.removeEventListener('change', sync);
+      calm.removeEventListener('change', sync);
+    };
+  }, []);
+
   return (
     <section className="relative min-h-screen flex items-center pt-32 pb-32 overflow-hidden bg-brand-950">
       <div className="absolute inset-0 z-0">
-        <motion.video
-          initial={{ scale: 1.1 }}
-          animate={{ scale: 1 }}
-          transition={{ duration: 10, ease: "easeOut" }}
-          autoPlay
-          loop
-          muted
-          playsInline
-          className="w-full h-full object-cover"
-        >
-          <source src="/IMG_3044.mp4" type="video/mp4" />
-        </motion.video>
+        {playVideo ? (
+          <motion.video
+            initial={{ scale: 1.1 }}
+            animate={{ scale: 1 }}
+            transition={{ duration: 10, ease: "easeOut" }}
+            autoPlay
+            loop
+            muted
+            playsInline
+            poster="/hero-poster.webp"
+            className="w-full h-full object-cover"
+          >
+            <source src="/IMG_3044.mp4" type="video/mp4" />
+          </motion.video>
+        ) : (
+          <img
+            src="/hero-poster.webp"
+            alt=""
+            aria-hidden="true"
+            fetchPriority="high"
+            className="w-full h-full object-cover"
+          />
+        )}
         {/* Бордовая вуаль вместо чёрно-синей: видео уходит в фирменный цвет */}
         <div className="absolute inset-0 bg-brand-950/70 mix-blend-multiply" />
         <div className="absolute inset-0 bg-gradient-to-r from-brand-950 via-brand-950/80 to-brand-950/30" />
@@ -486,8 +520,12 @@ const About = () => {
                 whileInView={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
                 viewport={{ once: true, margin: "-100px" }}
                 transition={{ duration: 1, ease: "easeOut" }}
-                src="/aitugan2.png"
-                alt="Руководитель компании"
+                src="/aitugan2.webp"
+                alt="Руководитель компании «Главный по прицепам»"
+                loading="lazy"
+                decoding="async"
+                width={900}
+                height={734}
                 className="w-full h-auto object-contain drop-shadow-[0_20px_40px_rgba(69,20,29,0.18)]"
               />
             </div>
@@ -679,7 +717,7 @@ const PhotoSliderModal: React.FC<{ product: any, onClose: () => void }> = ({ pro
           <div className="flex-shrink-0 flex gap-2 px-4 py-3 overflow-x-auto border-t border-white/10">
             {photos.map((src, i) => (
               <button key={i} onClick={() => setCurrent(i)} className={`flex-shrink-0 w-14 h-10 rounded-lg overflow-hidden border-2 transition-all ${i === current ? 'border-brand-400 opacity-100' : 'border-transparent opacity-40 hover:opacity-70'}`}>
-                <img src={src} alt="" className="w-full h-full object-cover" />
+                <img src={sized(src, 'thumb')} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
               </button>
             ))}
           </div>
@@ -717,8 +755,12 @@ const ProductCard: React.FC<{ product: any, index: number }> = ({ product, index
         <div className="relative aspect-[4/3] overflow-hidden bg-brand-50">
           <div className="absolute inset-0 bg-brand-950/15 group-hover:bg-brand-950/0 transition-colors duration-500 z-10 pointer-events-none" />
           <img
-            src={coverPhoto}
+            src={sized(coverPhoto, 'card')}
             alt={product.title}
+            loading="lazy"
+            decoding="async"
+            width={900}
+            height={675}
             className="w-full h-full object-cover transform group-hover:scale-105 transition-transform duration-700 ease-out"
           />
           {product.price && (
@@ -1037,6 +1079,7 @@ const inputClass =
 
 const LeadForm = () => {
   const [form, setForm] = useState({ name: '', phone: '', message: '', company: '' });
+  const [agreed, setAgreed] = useState(false);
   const [status, setStatus] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
   const [error, setError] = useState('');
 
@@ -1047,6 +1090,7 @@ const LeadForm = () => {
     e.preventDefault();
     if (status === 'sending') return;
 
+    if (!agreed) return setError('Отметьте согласие на обработку персональных данных.');
     if (form.name.trim().length < 2) return setError('Укажите, как к вам обращаться.');
     if ((form.phone.match(/\d/g) || []).length < 10) return setError('Укажите телефон — по нему мы перезвоним.');
 
@@ -1056,7 +1100,7 @@ const LeadForm = () => {
       const res = await fetch('/api/lead', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form),
+        body: JSON.stringify({ ...form, agreed }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Не удалось отправить заявку.');
@@ -1114,14 +1158,23 @@ const LeadForm = () => {
         </p>
       )}
 
+      <label className="flex items-start gap-3 text-xs text-muted cursor-pointer select-none">
+        <input type="checkbox" checked={agreed} disabled={sending}
+          onChange={e => setAgreed(e.target.checked)}
+          className="mt-0.5 w-4 h-4 flex-shrink-0 accent-brand-600 cursor-pointer" />
+        <span>
+          Я согласен на обработку персональных данных и принимаю условия{' '}
+          <a href="#privacy" target="_blank" className="text-brand-600 font-semibold hover:text-brand-700 underline">
+            политики конфиденциальности
+          </a>.
+        </span>
+      </label>
+
       <button type="submit" disabled={sending}
         className="w-full bg-brand-600 hover:bg-brand-700 text-white py-4 rounded-full font-bold uppercase tracking-widest text-sm transition-all hover:scale-[1.02] shadow-lg shadow-brand-900/20 disabled:opacity-70 disabled:cursor-not-allowed disabled:hover:scale-100 flex items-center justify-center gap-2">
         {sending && <Loader2 size={18} className="animate-spin" />}
         {sending ? 'Отправляем…' : 'Получить расчет'}
       </button>
-      <p className="text-xs text-muted text-center">
-        Нажимая кнопку, вы соглашаетесь с политикой конфиденциальности.
-      </p>
     </form>
   );
 };
@@ -1207,8 +1260,7 @@ const Footer = () => {
         <div className="mt-12 pt-8 border-t border-white/10 flex flex-col md:flex-row justify-between items-center text-sm text-white/40 gap-4">
           <p>© {new Date().getFullYear()} {BRAND}. Все права защищены.</p>
           <div className="flex gap-4">
-            <a href="#" className="hover:text-white transition-colors">Политика конфиденциальности</a>
-            <a href="#" className="hover:text-white transition-colors">Договор оферты</a>
+            <a href="#privacy" className="hover:text-white transition-colors">Политика конфиденциальности</a>
           </div>
         </div>
       </div>
@@ -1217,6 +1269,20 @@ const Footer = () => {
 };
 
 export default function App() {
+  // Лёгкий роутинг по хешу: отдельная страница политики без react-router.
+  const [route, setRoute] = useState(() => window.location.hash);
+  useEffect(() => {
+    const onHash = () => setRoute(window.location.hash);
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
+  useEffect(() => {
+    if (route === '#privacy') window.scrollTo(0, 0);
+  }, [route]);
+
+  if (route === '#privacy') return <Privacy />;
+
   return (
     <div className="bg-ivory min-h-screen font-sans overflow-x-hidden">
       <Navbar />
