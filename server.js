@@ -6,12 +6,19 @@ import 'dotenv/config';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const PORT = process.env.PORT || 8080;
-const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
-const TELEGRAM_CHAT_ID = process.env.TELEGRAM_CHAT_ID;
+
+// Плейсхолдеры из .env.example считаем «не заданными» — иначе на свежем сервере
+// сервер попытался бы слать в Telegram фейковым токеном, а посетитель увидел бы
+// «Заявка отправлена». Тихая потеря заявок опаснее честной ошибки.
+const isReal = (v) => typeof v === 'string' && v.length > 0 &&
+  !v.startsWith('123456789:AA') && !v.startsWith('[') && v !== '-1001234567890';
+
+const TELEGRAM_BOT_TOKEN = isReal(process.env.TELEGRAM_BOT_TOKEN) ? process.env.TELEGRAM_BOT_TOKEN : '';
+const TELEGRAM_CHAT_ID = isReal(process.env.TELEGRAM_CHAT_ID) ? process.env.TELEGRAM_CHAT_ID : '';
 
 if (!TELEGRAM_BOT_TOKEN || !TELEGRAM_CHAT_ID) {
-  console.error('[!] Не заданы TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID — заявки отправляться не будут.');
-  console.error('    Задайте их в .env (см. .env.example) и перезапустите сервер.');
+  console.error('[!] TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID не заданы (или это плейсхолдеры).');
+  console.error('    Впишите реальные значения в .env и перезапустите: pm2 restart glavpopricepam');
 }
 
 const app = express();
